@@ -1,0 +1,4 @@
+# Android 7 base uses the RIL socket (ril_subscription.conf), not binder.
+# Drop upstream ofono binder config, it conflicts with ofono-configs-binder.
+/etc/ofono/binder.conf
+/etc/ofono/binder.d/dual-sim.conf
