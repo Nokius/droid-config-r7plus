@@ -1,0 +1,13 @@
+[Unit]
+Description=Start Pronto WLAN
+After=droid-late-start.target
+Before=connman.service
+Conflicts=shutdown.target actdead.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/bin/droid/wlan-pronto-start.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
