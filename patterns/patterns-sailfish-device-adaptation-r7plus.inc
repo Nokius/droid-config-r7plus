@@ -6,6 +6,7 @@ Summary: Jolla HW Adaptation r7plus
 Requires: droid-hal-r7plus
 Requires: droid-hal-r7plus-img-boot
 Requires: droid-hal-r7plus-kernel-modules
+Requires: droid-hal-r7plus-detritus
 Requires: droid-config-r7plus-sailfish
 Requires: droid-config-r7plus-pulseaudio-settings
 Requires: droid-config-r7plus-policy-settings
