@@ -14,6 +14,9 @@ Requires: droid-config-r7plus-flashing
 Requires: droid-config-r7plus-bluez5
 Requires: droid-hal-version-r7plus
 
+# aarch64 on Android 7: keep bionic TLS slots clear of glibc static TLS
+Requires: r7plus-extras
+
 # Hybris packages
 Requires: libhybris-libEGL
 Requires: libhybris-libGLESv2
