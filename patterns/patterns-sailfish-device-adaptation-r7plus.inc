@@ -4,8 +4,12 @@
 %package -n patterns-sailfish-device-adaptation-r7plus
 Summary: Jolla HW Adaptation r7plus
 Requires: droid-hal-r7plus
+# hybris-initrd boot image (LVM layout). It also provides the kernel
+# modules package, so no droid-hal-r7plus-kernel-modules here: without it
+# build_packages.sh builds a loop (LVM) image instead of a rootfs tarball.
+# Never add droid-hal-r7plus-img-recovery: its upgrade oneshot flashes
+# hybris-recovery.img over TWRP in the recovery partition.
 Requires: droid-hal-r7plus-img-boot
-Requires: droid-hal-r7plus-kernel-modules
 Requires: droid-hal-r7plus-detritus
 Requires: droid-config-r7plus-sailfish
 Requires: droid-config-r7plus-pulseaudio-settings

@@ -11,6 +11,10 @@
 # Own /etc/ofono/ril_subscription.conf (Android 7 legacy RIL socket, dual SIM)
 Provides: ofono-configs
 
+# LVM layout without a factory image (fimage): hide "Reset device" in
+# Settings, the initrd factory reset needs fimage. Reflash instead.
+Provides: jolla-settings-system-reset
+
 # 6" 1080p (~367 ppi)
 %define pixel_ratio 1.5
 

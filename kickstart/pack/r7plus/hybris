@@ -1,0 +1,203 @@
+pushd $IMG_OUT_DIR
+
+# LVM image for the R7 Plus (based on the droid-config-fp4/sony-nile packs).
+# Input (mic create loop): root.img, home.img, hybris-boot.img, os-release.
+# Output: <release>-lvm.zip for TWRP 3.0.2 (adb sideload or SD card) with
+#   sailfish-userdata.img.gz  raw LVM PV image (VG sailfish, LVs root + home)
+#   hybris-boot.img           hybris-initrd boot image (<= 32 MiB)
+#   META-INF/.../update-binary shell installer (writes userdata, verifies, writes boot)
+# No fimage, no sparse image (see BUILD.md for a fastboot variant).
+
+set -e
+
+source ./os-release
+DEVICE=r7plus
+RELEASENAME=$ID-$DEVICE-$SAILFISH_FLAVOUR-$VERSION_ID@EXTRA_NAME@-lvm
+MiB=1048576
+
+[ -f root.img ] && [ -f home.img ] && [ -f hybris-boot.img ] || {
+  echo "pack: root.img, home.img or hybris-boot.img missing"; exit 1; }
+
+BOOTSIZE=$(stat -c %s hybris-boot.img)
+if [ "$BOOTSIZE" -gt 33554432 ]; then
+  echo "pack: hybris-boot.img is $BOOTSIZE bytes, boot is 32 MiB"; exit 1
+fi
+
+IMGBLOCKS=0
+BLOCKSIZE=0
+IMGSIZE=0
+
+resizeloop() {
+  local IMG=$1
+  /sbin/e2fsck -f -y $IMG || [ $? -le 1 ]
+  local BLOCKCOUNT=$(/sbin/dumpe2fs -h $IMG 2>&1 | grep "Block count:" | grep -o -E '[0-9]+')
+  local FREEBLOCKS=$(/sbin/dumpe2fs -h $IMG 2>&1 | grep "Free blocks:" | grep -o -E '[0-9]+')
+  BLOCKSIZE=$(/sbin/dumpe2fs -h $IMG 2>&1 | grep "Block size:" | grep -o -E '[0-9]+')
+  local USEDSECTORS=$(( (BLOCKCOUNT - FREEBLOCKS) * BLOCKSIZE / 512 ))
+  echo "Shrink $IMG ($BLOCKCOUNT blocks, $FREEBLOCKS free) to minimum"
+  /sbin/resize2fs -f $IMG ${USEDSECTORS}s || /sbin/resize2fs -f -M $IMG
+  IMGBLOCKS=$(/sbin/dumpe2fs -h $IMG 2>&1 | grep "Block count:" | grep -o -E '[0-9]+')
+  IMGSIZE=$(( IMGBLOCKS * BLOCKSIZE ))
+  echo "$IMG: $IMGBLOCKS blocks of $BLOCKSIZE = $IMGSIZE bytes"
+}
+
+resizeloop root.img
+ROOTSIZE=$IMGSIZE; ROOTBLOCKS=$IMGBLOCKS; ROOTBS=$BLOCKSIZE
+resizeloop home.img
+HOMESIZE=$IMGSIZE; HOMEBLOCKS=$IMGBLOCKS; HOMEBS=$BLOCKSIZE
+
+# PV: both LVs (4 MiB extents) + 1 MiB PV header + 100 MiB slack, MiB aligned
+# so the installer can verify the written image by MiB count.
+IMG_MB=$(( (ROOTSIZE + HOMESIZE) / MiB + 8 + 1 + 100 ))
+rm -f sailfish-userdata.img
+dd if=/dev/zero of=sailfish-userdata.img bs=$MiB count=0 seek=$IMG_MB
+
+# Private lvm config: only look at our loop device, no udev (docker/SDK
+# chroot), no metadata backups in the SDK's /etc/lvm.
+export LVM_SYSTEM_DIR=$(mktemp -d)
+LVM_LOOP=$(/sbin/losetup -f)
+# Docker's /dev only has the loop nodes that existed at container start
+[ -b $LVM_LOOP ] || mknod $LVM_LOOP b 7 ${LVM_LOOP#/dev/loop}
+/sbin/losetup $LVM_LOOP sailfish-userdata.img
+cat > $LVM_SYSTEM_DIR/lvm.conf <<EOF
+devices {
+  filter = [ "a|^$LVM_LOOP\$|", "r|.*|" ]
+  obtain_device_list_from_udev = 0
+  use_devicesfile = 0
+}
+activation {
+  udev_sync = 0
+  udev_rules = 0
+}
+backup {
+  backup = 0
+  archive = 0
+}
+EOF
+
+cleanup() {
+  /usr/sbin/vgchange -a n sailfish 2>/dev/null || true
+  for lv in home root; do
+    dmsetup remove sailfish-$lv 2>/dev/null || true
+  done
+  /sbin/losetup -d $LVM_LOOP 2>/dev/null || true
+  rm -rf $LVM_SYSTEM_DIR
+}
+trap cleanup EXIT
+
+/usr/sbin/pvcreate -ff -y $LVM_LOOP
+/usr/sbin/vgcreate sailfish $LVM_LOOP
+/usr/sbin/lvcreate -y -Zn -L ${ROOTSIZE}B --name root sailfish
+/usr/sbin/lvcreate -y -Zn -L ${HOMESIZE}B --name home sailfish
+/usr/sbin/vgchange -a y sailfish
+/usr/sbin/vgmknodes sailfish
+/usr/sbin/lvs sailfish
+
+dd if=root.img of=/dev/mapper/sailfish-root bs=$ROOTBS count=$ROOTBLOCKS conv=fsync
+dd if=home.img of=/dev/mapper/sailfish-home bs=$HOMEBS count=$HOMEBLOCKS conv=fsync
+sync
+
+cleanup
+trap - EXIT
+rm -f root.img home.img
+
+IMG_MD5=$(md5sum sailfish-userdata.img | cut -d' ' -f1)
+echo "sailfish-userdata.img: $IMG_MB MiB, md5 $IMG_MD5"
+
+# TWRP installer
+mkdir -p updater/META-INF/com/google/android
+cat > updater/META-INF/com/google/android/update-binary <<'EOF'
+#!/sbin/sh
+# Sailfish OS LVM installer for the OPPO R7 Plus, TWRP 3.0.2 (busybox tools).
+# Writes the raw LVM PV image to userdata, verifies it, then writes boot.
+OUTFD=$2
+ZIP=$3
+USERDATA=/dev/block/bootdevice/by-name/userdata
+BOOT=/dev/block/bootdevice/by-name/boot
+IMG_MB=@IMG_MB@
+IMG_MD5=@IMG_MD5@
+
+ui_print() { echo "ui_print $*" > /proc/self/fd/$OUTFD; echo "ui_print" > /proc/self/fd/$OUTFD; }
+abort() { ui_print "ERROR: $*"; ui_print "Nothing was written to boot."; exit 1; }
+
+ui_print "Sailfish OS @RELEASENAME@ (LVM)"
+
+case "$(getprop ro.product.device)" in
+  r7plus|r7plusf|R7plusf|R7Plusf) ;;
+  *) abort "this is not an OPPO R7 Plus ($(getprop ro.product.device))" ;;
+esac
+
+case "$(readlink -f $USERDATA)" in */mmcblk0p37) ;; *) abort "userdata is not mmcblk0p37" ;; esac
+case "$(readlink -f $BOOT)" in */mmcblk0p22) ;; *) abort "boot is not mmcblk0p22" ;; esac
+
+case "$ZIP" in
+  /data/*|/sdcard/*|/storage/*) abort "the zip is on userdata, which gets overwritten. Use adb sideload or a microSD card." ;;
+esac
+
+CAP=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
+[ -n "$CAP" ] && [ "$CAP" -lt 30 ] && abort "battery at $CAP%, charge to 30% first"
+
+ui_print "Checking boot image..."
+rm -f /tmp/hybris-boot.img
+unzip -p "$ZIP" hybris-boot.img > /tmp/hybris-boot.img || abort "cannot extract hybris-boot.img"
+[ "$(head -c 8 /tmp/hybris-boot.img)" = "ANDROID!" ] || abort "hybris-boot.img is not a boot image"
+[ "$(stat -c %s /tmp/hybris-boot.img)" -le 33554432 ] || abort "hybris-boot.img > 32 MiB"
+
+ui_print "Unmounting userdata..."
+for m in $(grep -E "^(/dev/block/mmcblk0p37|$USERDATA|/dev/block/platform/[^ ]*/by-name/userdata) " /proc/mounts | cut -d' ' -f2 | sort -r); do
+  umount "$m"
+done
+grep -q -E " /data | /sdcard " /proc/mounts && umount /sdcard /data 2>/dev/null
+if grep -q -E "^(/dev/block/mmcblk0p37|$USERDATA|/dev/block/platform/[^ ]*/by-name/userdata) | /data " /proc/mounts; then
+  abort "userdata is still mounted. TWRP: Mount -> untick Data, then retry."
+fi
+
+ui_print "Writing userdata ($IMG_MB MiB, takes a few minutes)..."
+GUNZIP="gunzip -c"
+which unpigz >/dev/null 2>&1 && GUNZIP="unpigz -c"
+unzip -p "$ZIP" sailfish-userdata.img.gz | $GUNZIP | dd of=$USERDATA bs=1048576 2>/tmp/lvm-dd.log
+sync
+
+ui_print "Verifying userdata..."
+SUM=$(dd if=$USERDATA bs=1048576 count=$IMG_MB 2>/dev/null | md5sum | cut -d' ' -f1)
+if [ "$SUM" != "$IMG_MD5" ]; then
+  cat /tmp/lvm-dd.log
+  abort "userdata checksum mismatch ($SUM != $IMG_MD5). Retry the install."
+fi
+
+ui_print "Writing boot..."
+dd if=/tmp/hybris-boot.img of=$BOOT bs=1048576 || abort "writing boot failed"
+sync
+rm -f /tmp/hybris-boot.img
+
+ui_print "Done. Do NOT wipe or format Data in TWRP."
+ui_print "'Unable to mount /data' in TWRP is expected now."
+ui_print "Reboot to System. The first boot resizes root/home (slow)."
+exit 0
+EOF
+sed -i -e "s|@IMG_MB@|$IMG_MB|" -e "s|@IMG_MD5@|$IMG_MD5|" -e "s|@RELEASENAME@|$RELEASENAME|" \
+  updater/META-INF/com/google/android/update-binary
+
+echo "Compressing sailfish-userdata.img"
+gzip -c -6 sailfish-userdata.img > updater/sailfish-userdata.img.gz
+rm -f sailfish-userdata.img
+cp hybris-boot.img updater/
+echo "$IMG_MD5  sailfish-userdata.img ($IMG_MB MiB)" > updater/userdata.md5
+KS=
+for ks in *.ks; do [ -f "$ks" ] && cp "$ks" updater/ && KS="$KS $ks"; done
+
+# The image gz is already compressed: store it. TWRP's unzip has no zip64.
+pushd updater
+rm -f ../$RELEASENAME.zip
+zip -0 -r ../$RELEASENAME.zip META-INF hybris-boot.img sailfish-userdata.img.gz userdata.md5 $KS
+popd
+rm -rf updater
+
+ZIPSIZE=$(stat -c %s $RELEASENAME.zip)
+echo "$RELEASENAME.zip: $ZIPSIZE bytes"
+if [ "$ZIPSIZE" -ge 2147483648 ]; then
+  echo "pack: WARNING: zip >= 2 GiB, TWRP 3.0.2 unzip may fail on it"
+fi
+md5sum $RELEASENAME.zip > $RELEASENAME.zip.md5
+
+popd

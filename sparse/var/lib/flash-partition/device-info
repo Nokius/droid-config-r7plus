@@ -1,0 +1,5 @@
+# flash-partition on-device check. Kernel 3.10 /proc/cpuinfo has no
+# "Hardware:" line and there is no /sys/firmware/devicetree, so match the
+# Cortex-A53 part number. Partitions are given as absolute paths, so no
+# PART_* mapping is needed (empty PART_I falls back to blkid PARTLABEL).
+CPUCHECK_STRING="0xd03"
