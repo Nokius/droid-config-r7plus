@@ -23,8 +23,9 @@ Requires: libhybris-libEGL
 Requires: libhybris-libGLESv2
 Requires: libhybris-libwayland-egl
 
-# Sensors
-Requires: hybris-libsensorfw-qt5
+# Sensors: Android 7 has no HIDL sensors service, use the libhardware HAL backend.
+# The generic name is also provided by -binder, which zypper may pick instead.
+Requires: hybris-libsensorfw-qt5-hal
 
 # Vibra
 Requires: ngfd-plugin-native-vibrator
