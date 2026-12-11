@@ -53,6 +53,10 @@ Requires: qtscenegraph-adaptation
 
 # For hybris devices with droidmedia, see HADK pdf for more information
 Requires: gstreamer1.0-droid
+
+# Flashlight (torch) via the Android camera HAL, toggle in Settings/top menu
+Requires: droidmedia-flashlight
+Requires: jolla-settings-system-flashlight
 Obsoletes: gmp-droid
 
 # This is needed for notification LEDs
