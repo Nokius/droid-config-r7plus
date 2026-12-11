@@ -141,7 +141,7 @@ ui_print "Checking boot image..."
 rm -f /tmp/hybris-boot.img
 unzip -p "$ZIP" hybris-boot.img > /tmp/hybris-boot.img || abort "cannot extract hybris-boot.img"
 [ "$(head -c 8 /tmp/hybris-boot.img)" = "ANDROID!" ] || abort "hybris-boot.img is not a boot image"
-[ "$(stat -c %s /tmp/hybris-boot.img)" -le 33554432 ] || abort "hybris-boot.img > 32 MiB"
+[ "$(wc -c < /tmp/hybris-boot.img)" -le 33554432 ] || abort "hybris-boot.img > 32 MiB"  # TWRP busybox stat has no -c
 
 ui_print "Unmounting userdata..."
 for m in $(grep -E "^(/dev/block/mmcblk0p37|$USERDATA|/dev/block/platform/[^ ]*/by-name/userdata) " /proc/mounts | cut -d' ' -f2 | sort -r); do
