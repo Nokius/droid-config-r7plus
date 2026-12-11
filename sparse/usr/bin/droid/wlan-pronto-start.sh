@@ -17,8 +17,8 @@ wait_for() {
   return 1
 }
 
-# /system/etc/firmware/wlan/prima/WCNSS_qcom_cfg.ini links here
-if [ ! -s /data/misc/wifi/WCNSS_qcom_cfg.ini ]; then
+# /system/etc/firmware/wlan/prima/WCNSS_qcom_cfg.ini links here (refresh after system updates)
+if ! cmp -s /system/etc/wifi/WCNSS_qcom_cfg.ini /data/misc/wifi/WCNSS_qcom_cfg.ini; then
   mkdir -p /data/misc/wifi
   cp /system/etc/wifi/WCNSS_qcom_cfg.ini /data/misc/wifi/WCNSS_qcom_cfg.ini
   chown 1010:1010 /data/misc/wifi /data/misc/wifi/WCNSS_qcom_cfg.ini 2>/dev/null

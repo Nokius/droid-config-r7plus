@@ -2,3 +2,6 @@
 # Drop upstream ofono binder config, it conflicts with ofono-configs-binder.
 /etc/ofono/binder.conf
 /etc/ofono/binder.d/dual-sim.conf
+# Upstream bluez5 drop-in adds SupplementaryGroups=uhid; that group only exists on
+# Android 8.1+ bases. Without it bluetoothd fails with 216/GROUP (JB#64804).
+/usr/lib/systemd/system/bluetooth.service.d/uhid.conf
