@@ -26,6 +26,11 @@ if ! cmp -s /system/etc/wifi/WCNSS_qcom_cfg.ini /data/misc/wifi/WCNSS_qcom_cfg.i
 fi
 
 wait_for '[ -e /dev/wcnss_wlan ]' || exit 1
+# wcnss_service writes the NV MAC (item 4678) here; starting the driver
+# earlier gives wlan0 the Pronto default 00:0a:f5:89:89:ff, and connman
+# then no longer matches the saved networks (no autoconnect).
+MACF=$(ls /sys/devices/soc*/*qcom,wcnss-wlan/wcnss_mac_addr 2>/dev/null | head -1)
+[ -n "$MACF" ] && wait_for '[ "$(cat $MACF)" != "00:00:00:00:00:00" ]'
 wait_for '[ -e /sys/module/wlan/parameters/fwpath ]' || exit 1
 # keep the device node open while loading, like the Android framework
 exec 3>/dev/wcnss_wlan
