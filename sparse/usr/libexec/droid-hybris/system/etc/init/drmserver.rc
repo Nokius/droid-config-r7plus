@@ -1,0 +1,7 @@
+# CameraService (minimedia) loads its shutter sounds through MediaPlayer,
+# which waits forever for drm.drmManager while drm.service.enabled=true.
+service drm /system/bin/drmserver
+    class main
+    user drm
+    group drm system inet drmrpc readproc
+    writepid /dev/cpuset/foreground/tasks
