@@ -9,11 +9,11 @@ Requires: patterns-sailfish-device-adaptation-r7plus
 # For devices with cellular modem. Those without one, please comment out:
 Requires: patterns-sailfish-cellular-apps
 
-# Release image: porting/R&D tools (patterns-sailfish-device-tools) dropped,
-# they force USB developer mode and pull in jolla-rnd-device.
-# Keep the two runtime pieces it used to provide:
-# busybox-static is used by droid-hal's /init-debug at every boot,
-# zypper is needed by the image kickstart and for package management.
+# Development images: porting/R&D tools force USB developer mode (RNDIS
+# network + telnet/SSH), which is the only remote access on this device.
+# Drop for release images (keep busybox-static for /init-debug and
+# zypper for the kickstart and package management).
+Requires: patterns-sailfish-device-tools
 Requires: busybox-static
 Requires: zypper
 
