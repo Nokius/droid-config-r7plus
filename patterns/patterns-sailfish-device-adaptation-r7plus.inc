@@ -67,7 +67,10 @@ Requires: ofono-ril-plugin
 Requires: rfkill
 
 # enable device lock and allow to select untrusted software
-Requires: jolla-devicelock-daemon-encsfa
+# Fingerprint (FPC1020, legacy HAL 2.0): device lock with fpd support,
+# replaces jolla-devicelock-daemon-encsfa (conflicts with it)
+Requires: sailfish-devicelock-fpd
+Requires: sailfish-fpd-community
 
 # Enable home encryption
 #Requires: sailfish-device-encryption
